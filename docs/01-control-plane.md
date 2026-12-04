@@ -41,6 +41,8 @@ kubectl get clusterrolebindings,rolebindings -A -o json \
 
 Only `system:public-info-viewer` should come back. `scripts/k8s-readonly-check.sh` runs this check.
 
+kubeadm clusters (including kind) also have `kubeadm:bootstrap-signer-clusterinfo` in kube-public. It lets anonymous users read the `cluster-info` ConfigMap so new nodes can join with a bootstrap token. The check script flags it on purpose. Remove it if you do not join nodes that way, or record it as a known exception.
+
 ## Version and patching (K8S-CP-04)
 
 Upstream supports the three newest minor versions, roughly 14 months each. Providers add extended support for a fee. Running out of support means CVE fixes stop, and the upgrade you eventually do skips several minors at once.
