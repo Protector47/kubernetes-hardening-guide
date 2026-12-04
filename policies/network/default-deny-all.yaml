@@ -1,0 +1,10 @@
+# K8S-NET-02. Apply in every application namespace before anything else.
+# Empty podSelector selects every pod. Listing both policy types with no rules denies all traffic.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: example-app
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress", "Egress"]

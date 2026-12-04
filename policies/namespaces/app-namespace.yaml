@@ -1,0 +1,50 @@
+# K8S-POD-01, K8S-POD-07, K8S-IAM-07. Baseline for a new application namespace.
+# The tier label opts the namespace into the admission policies in policies/admission/.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: example-app
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted
+    security.protector47.com/tier: app
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: default
+  namespace: example-app
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: example-app-quota
+  namespace: example-app
+spec:
+  hard:
+    requests.cpu: "8"
+    requests.memory: 16Gi
+    limits.memory: 32Gi
+    pods: "50"
+    services.loadbalancers: "0"
+    services.nodeports: "0"
+    secrets: "50"
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: example-app-defaults
+  namespace: example-app
+spec:
+  limits:
+    - type: Container
+      default:
+        memory: 512Mi
+      defaultRequest:
+        cpu: 100m
+        memory: 128Mi
+      max:
+        memory: 4Gi

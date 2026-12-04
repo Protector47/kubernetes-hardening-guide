@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <rect width="128" height="128" rx="24" fill="#0b1220"/>
+  <path d="M64 18 L102 32 V62 C102 86 86 104 64 112 C42 104 26 86 26 62 V32 Z" fill="none" stroke="#38bdf8" stroke-width="6" stroke-linejoin="round"/>
+  <g transform="translate(64 64)" fill="none" stroke="#f8fafc" stroke-width="4" stroke-linecap="round">
+    <polygon points="0,-24 18.8,-15 23.4,5.3 10.4,21.6 -10.4,21.6 -23.4,5.3 -18.8,-15" stroke-linejoin="round"/>
+    <circle r="6"/>
+    <path d="M0 -6 V-18 M5.2 3 L15 9 M-5.2 3 L-15 9"/>
+  </g>
+</svg>

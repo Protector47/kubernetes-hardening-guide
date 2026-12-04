@@ -1,0 +1,38 @@
+# K8S-SUP-02. Images must use a digest or an explicit tag other than latest.
+# Requires Kubernetes 1.30+ (ValidatingAdmissionPolicy v1).
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: p47-deny-latest-tag
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  variables:
+    - name: images
+      expression: >-
+        (object.spec.containers
+        + (has(object.spec.initContainers) ? object.spec.initContainers : [])).map(c, c.image)
+  validations:
+    - expression: >-
+        variables.images.all(i,
+          i.contains('@sha256:') ||
+          (!i.endsWith(':latest') && i.substring(i.lastIndexOf('/') + 1).contains(':')))
+      message: "Use an image digest or a versioned tag, not latest or an untagged image (K8S-SUP-02)."
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: p47-deny-latest-tag
+spec:
+  policyName: p47-deny-latest-tag
+  validationActions: ["Deny", "Audit"]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        security.protector47.com/tier: app

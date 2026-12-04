@@ -1,0 +1,19 @@
+# K8S-NET-04. Only the ingress controller namespace reaches the web pods, on the app port.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-from-gateway
+  namespace: example-app
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: example-web
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 8080

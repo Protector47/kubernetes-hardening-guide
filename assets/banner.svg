@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1220"/>
+      <stop offset="1" stop-color="#0c2233"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="300" fill="url(#bg)"/>
+  <g font-family="Consolas, Menlo, monospace" font-size="13" fill="#64748b">
+    <text x="60" y="70">PASS  K8S-CP-03    no bindings to anonymous</text>
+    <text x="60" y="94">PASS  K8S-POD-01   app namespaces enforce restricted</text>
+    <text x="60" y="118" fill="#38bdf8">FAIL  K8S-NET-02   no default deny in: payments</text>
+    <text x="60" y="142">PASS  K8S-IAM-08   no legacy token Secrets</text>
+    <text x="60" y="166">PASS  K8S-NODE-03  kubelet anonymous auth off</text>
+    <text x="60" y="190" fill="#38bdf8">FAIL  K8S-SUP-02   untagged image: nginx</text>
+  </g>
+  <path d="M560 60 v150" stroke="#334155" stroke-width="2"/>
+  <g transform="translate(90 244)" fill="none" stroke="#38bdf8" stroke-width="3" stroke-linejoin="round">
+    <polygon points="0,-14 11,-8.7 13.7,3.1 6.1,12.6 -6.1,12.6 -13.7,3.1 -11,-8.7"/>
+    <path d="M18 0 H520 M480 0 V14 M500 0 V10"/>
+  </g>
+  <text x="600" y="132" fill="#f8fafc" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="40" font-weight="700">Kubernetes Hardening Guide</text>
+  <text x="600" y="174" fill="#cbd5e1" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="20">Controls, verify steps, and tested admission policies</text>
+  <text x="600" y="214" fill="#94a3b8" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="16">Maintained by Protector47</text>
+</svg>

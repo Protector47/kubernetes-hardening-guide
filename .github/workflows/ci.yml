@@ -1,0 +1,117 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  catalog:
+    name: Catalog and manifests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Validate catalog and doc references
+        run: python scripts/validate_controls.py
+      - name: Validate manifests
+        run: python scripts/validate_manifests.py
+      - name: Control index is up to date
+        run: |
+          python scripts/build_index.py
+          git diff --exit-code docs/control-index.md
+      - name: Schema check with kubeconform
+        env:
+          KUBECONFORM_SHA256: 9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883
+        run: |
+          curl -sSfL -o kubeconform.tar.gz https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz
+          echo "${KUBECONFORM_SHA256}  kubeconform.tar.gz" | sha256sum -c -
+          tar xzf kubeconform.tar.gz kubeconform
+          ./kubeconform -strict -summary -kubernetes-version 1.33.0 policies/admission policies/network policies/namespaces tests/admission
+
+  admission:
+    name: Admission tests on kind
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          cluster_name: p47-test
+      - name: Run admission fixtures
+        run: bash scripts/test-admission.sh
+      - name: Smoke run of the read only check
+        run: |
+          set +e
+          bash scripts/k8s-readonly-check.sh > check.out 2> check.err
+          code=$?
+          set -e
+          cat check.out
+          if [ -s check.err ]; then
+            echo "check script wrote errors:"
+            cat check.err
+            exit 1
+          fi
+          grep -q "K8S-POD-01" check.out
+          echo "check exit code $code (failures are expected on a bare kind cluster)"
+
+  docs:
+    name: Markdown lint and style
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: DavidAnson/markdownlint-cli2-action@3ce8f712b5d8f31acd8e201be6d97e3d2bb23eb7 # v25.1.0
+        with:
+          globs: "**/*.md"
+      - name: Dash and style check
+        run: bash scripts/check-style.sh
+      - name: Check relative links
+        run: |
+          set -euo pipefail
+          fail=0
+          while IFS= read -r file; do
+            dir=$(dirname "$file")
+            while IFS= read -r link; do
+              target="${link%%#*}"
+              [ -z "$target" ] && continue
+              if [ ! -e "$dir/$target" ]; then
+                echo "Broken link in $file: $link"
+                fail=1
+              fi
+            done < <(grep -oP '\]\(\K(?!https?://|mailto:|#)[^)]+' "$file" || true)
+          done < <(find . -name '*.md' -not -path './node_modules/*' -not -path './.git/*' -not -path './.venv/*')
+          exit $fail
+
+  shell:
+    name: Shellcheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run shellcheck
+        run: shellcheck scripts/*.sh
+
+  workflows:
+    name: Lint workflows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run actionlint
+        run: |
+          bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12
+          ./actionlint -color .github/workflows/*.yml

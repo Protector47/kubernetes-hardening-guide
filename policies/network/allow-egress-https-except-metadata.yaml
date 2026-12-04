@@ -1,0 +1,26 @@
+# K8S-NET-03, K8S-NET-05. Use only for pods that must call external HTTPS APIs.
+# Prefer specific CIDRs or your CNI's FQDN policy. The except list keeps the
+# metadata endpoint and private ranges out even when this broad rule is used.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-https-except-metadata
+  namespace: example-app
+spec:
+  podSelector:
+    matchLabels:
+      egress.protector47.com/internet: "https"
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 169.254.169.254/32
+              - 169.254.170.2/32
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+      ports:
+        - protocol: TCP
+          port: 443

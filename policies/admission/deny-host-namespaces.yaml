@@ -1,0 +1,41 @@
+# K8S-POD-03. Rejects hostNetwork, hostPID, hostIPC, and hostPath volumes.
+# Requires Kubernetes 1.30+ (ValidatingAdmissionPolicy v1).
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: p47-deny-host-namespaces
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  validations:
+    - expression: "!(has(object.spec.hostNetwork) && object.spec.hostNetwork)"
+      message: "hostNetwork is not allowed (K8S-POD-03)."
+      reason: Forbidden
+    - expression: "!(has(object.spec.hostPID) && object.spec.hostPID)"
+      message: "hostPID is not allowed (K8S-POD-03)."
+      reason: Forbidden
+    - expression: "!(has(object.spec.hostIPC) && object.spec.hostIPC)"
+      message: "hostIPC is not allowed (K8S-POD-03)."
+      reason: Forbidden
+    - expression: "!has(object.spec.volumes) || object.spec.volumes.all(v, !has(v.hostPath))"
+      message: "hostPath volumes are not allowed (K8S-POD-03)."
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: p47-deny-host-namespaces
+spec:
+  policyName: p47-deny-host-namespaces
+  validationActions: ["Deny", "Audit"]
+  matchResources:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: ["kube-system", "kube-node-lease", "kube-public"]

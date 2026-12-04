@@ -1,0 +1,15 @@
+# expect: allowed
+apiVersion: v1
+kind: Pod
+metadata:
+  name: good-pod
+  namespace: p47-test
+spec:
+  containers:
+    - name: app
+      image: registry.example.com/example/web:1.4.2
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: ["ALL"]
+          add: ["NET_BIND_SERVICE"]

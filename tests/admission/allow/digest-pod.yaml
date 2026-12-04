@@ -1,0 +1,10 @@
+# expect: allowed
+apiVersion: v1
+kind: Pod
+metadata:
+  name: digest-pod
+  namespace: p47-test
+spec:
+  containers:
+    - name: app
+      image: registry.example.com/example/web@sha256:0000000000000000000000000000000000000000000000000000000000000000

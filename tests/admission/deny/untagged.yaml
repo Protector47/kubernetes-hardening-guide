@@ -1,0 +1,10 @@
+# expect: K8S-SUP-02
+apiVersion: v1
+kind: Pod
+metadata:
+  name: untagged-pod
+  namespace: p47-test
+spec:
+  containers:
+    - name: app
+      image: registry.example.com/example/web

@@ -1,0 +1,32 @@
+# K8S-NET-04. Application namespaces may not create NodePort or LoadBalancer Services.
+# Traffic comes in through the ingress controller or gateway, which lives in a namespace
+# without the app tier label.
+# Requires Kubernetes 1.30+ (ValidatingAdmissionPolicy v1).
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: p47-deny-node-port-and-load-balancer
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["services"]
+  validations:
+    - expression: "!has(object.spec.type) || !(object.spec.type in ['NodePort', 'LoadBalancer'])"
+      message: "NodePort and LoadBalancer Services are not allowed in application namespaces. Use the ingress or gateway (K8S-NET-04)."
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: p47-deny-node-port-and-load-balancer
+spec:
+  policyName: p47-deny-node-port-and-load-balancer
+  validationActions: ["Deny", "Audit"]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        security.protector47.com/tier: app

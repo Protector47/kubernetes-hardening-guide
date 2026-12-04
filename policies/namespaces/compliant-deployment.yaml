@@ -1,0 +1,58 @@
+# Reference workload that passes restricted PSA and every admission policy here.
+# Copy the securityContext blocks into your charts.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: example-web
+  namespace: example-app
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: example-web
+  namespace: example-app
+  labels:
+    app.kubernetes.io/name: example-web
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: example-web
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: example-web
+    spec:
+      serviceAccountName: example-web
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: web
+          image: registry.example.com/example/web:1.4.2
+          ports:
+            - containerPort: 8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

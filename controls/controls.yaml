@@ -1,0 +1,362 @@
+# Kubernetes cluster hardening control catalog.
+# Source of truth for docs/control-index.md. Run scripts/build_index.py after edits.
+# Fields:
+#   id        K8S-<DOMAIN>-NN, unique, numbered without gaps per domain
+#   title     one line, imperative
+#   severity  critical | high | medium
+#   scope     cluster (set once per cluster) or namespace (every namespace or workload must pass)
+#   doc       page that explains the control
+#   verify    how an owner proves the control is in place
+
+controls:
+  # API server and control plane
+  - id: K8S-CP-01
+    title: Keep the API server endpoint private, or restrict the public endpoint to known CIDRs
+    severity: critical
+    scope: cluster
+    doc: docs/01-control-plane.md
+    verify: "EKS: `aws eks describe-cluster` shows endpointPublicAccess false or publicAccessCidrs without 0.0.0.0/0. AKS: authorized IP ranges or private cluster. GKE: master authorized networks enabled."
+  - id: K8S-CP-02
+    title: Disable anonymous authentication to the API server, except for the health endpoints your provider needs
+    severity: critical
+    scope: cluster
+    doc: docs/01-control-plane.md
+    verify: "`curl -sk https://<api>/api` from inside the network returns 401, not 403 or 200. Self managed: kube-apiserver runs with `--anonymous-auth=false` or an AuthenticationConfiguration anonymous block limited to /livez, /readyz, /healthz."
+  - id: K8S-CP-03
+    title: Remove every RoleBinding or ClusterRoleBinding that grants rights to system:anonymous or system:unauthenticated
+    severity: critical
+    scope: cluster
+    doc: docs/01-control-plane.md
+    verify: "`scripts/k8s-readonly-check.sh` reports no bindings to system:anonymous or system:unauthenticated (only the default system:public-info-viewer binding is allowed)."
+  - id: K8S-CP-04
+    title: Run a Kubernetes minor version that is inside upstream or provider support and patch within 30 days of release
+    severity: high
+    scope: cluster
+    doc: docs/01-control-plane.md
+    verify: "`kubectl version` server minor is in the provider's standard support list. Upgrade ticket history shows patch releases applied within 30 days."
+  - id: K8S-CP-05
+    title: Encrypt Secrets at rest in etcd with a KMS provider, not only disk encryption
+    severity: high
+    scope: cluster
+    doc: docs/01-control-plane.md
+    verify: "EKS: `encryptionConfig` lists secrets with a KMS key. AKS: KMS etcd encryption enabled. GKE: application layer secrets encryption enabled. Self managed: EncryptionConfiguration has kms v2 first."
+  - id: K8S-CP-06
+    title: Restrict etcd to the control plane with mutual TLS and no client port reachable from nodes or pods
+    severity: high
+    scope: cluster
+    doc: docs/01-control-plane.md
+    verify: "Self managed only. etcd runs with `--client-cert-auth=true` and `--peer-client-cert-auth=true`. A connection test to port 2379 from a worker node fails."
+  - id: K8S-CP-07
+    title: Enable the NodeRestriction admission plugin and the Node authorizer
+    severity: high
+    scope: cluster
+    doc: docs/01-control-plane.md
+    verify: "Managed clusters enable both by default. Self managed: kube-apiserver flags include `--authorization-mode=Node,RBAC` and NodeRestriction in `--enable-admission-plugins`."
+  - id: K8S-CP-08
+    title: Do not expose the kubelet, scheduler, or controller manager ports outside the node or control plane network
+    severity: high
+    scope: cluster
+    doc: docs/01-control-plane.md
+    verify: "From a pod in a test namespace, connections to node IPs on 10250 and 10255 are refused by NetworkPolicy or host firewall. The kubelet read only port 10255 is disabled."
+
+  # Authentication and RBAC
+  - id: K8S-IAM-01
+    title: Authenticate humans through your IdP with short lived tokens, never with static client certificates or shared kubeconfigs
+    severity: critical
+    scope: cluster
+    doc: docs/02-identity-and-rbac.md
+    verify: "Kubeconfigs in use call an exec plugin (aws eks get-token, kubelogin, gke-gcloud-auth-plugin). No CSRs approved for human users in the last 90 days: `kubectl get csr`."
+  - id: K8S-IAM-02
+    title: Keep cluster-admin bindings to a named break glass group and the provider bootstrap identity
+    severity: critical
+    scope: cluster
+    doc: docs/02-identity-and-rbac.md
+    verify: "`kubectl get clusterrolebindings -o wide` lists cluster-admin only for the break glass group and system bindings. EKS access entries show AmazonEKSClusterAdminPolicy only for the same principals."
+  - id: K8S-IAM-03
+    title: Grant teams namespaced Roles through groups, not ClusterRoles bound cluster wide
+    severity: high
+    scope: namespace
+    doc: docs/02-identity-and-rbac.md
+    verify: "Team bindings are RoleBindings in the team namespace with a Group subject. No ClusterRoleBinding has a User subject outside system accounts."
+  - id: K8S-IAM-04
+    title: Remove wildcard verbs and resources from custom Roles and ClusterRoles
+    severity: high
+    scope: cluster
+    doc: docs/02-identity-and-rbac.md
+    verify: "`scripts/k8s-readonly-check.sh` lists no non system roles with `*` in verbs or resources."
+  - id: K8S-IAM-05
+    title: Treat secrets read, pods/exec, pods/attach, escalate, bind, impersonate, and nodes/proxy as privileged and review every grant
+    severity: high
+    scope: cluster
+    doc: docs/02-identity-and-rbac.md
+    verify: "`kubectl auth can-i --list --as=<user> -n <ns>` for each team group shows none of these unless approved. The quarterly review template lists each grant with an owner."
+  - id: K8S-IAM-06
+    title: Do not let workloads create pods, workloads, or RoleBindings unless that is their job
+    severity: high
+    scope: namespace
+    doc: docs/02-identity-and-rbac.md
+    verify: "`kubectl auth can-i create pods --as=system:serviceaccount:<ns>:<sa> -n <ns>` returns no for every application service account. Exceptions are CI runners and operators, listed by name."
+  - id: K8S-IAM-07
+    title: Turn off service account token automount by default and mount only where the workload calls the API
+    severity: high
+    scope: namespace
+    doc: docs/02-identity-and-rbac.md
+    verify: "The default ServiceAccount in each app namespace has `automountServiceAccountToken: false`. Pods that need a token use a dedicated service account."
+  - id: K8S-IAM-08
+    title: Use projected, bound service account tokens and delete legacy long lived token Secrets
+    severity: high
+    scope: cluster
+    doc: docs/02-identity-and-rbac.md
+    verify: "`kubectl get secrets -A --field-selector type=kubernetes.io/service-account-token` returns nothing, or only entries with a documented exception."
+  - id: K8S-IAM-09
+    title: Give workloads cloud access through workload identity (IRSA, EKS Pod Identity, Azure Workload Identity, GKE Workload Identity), never node roles or static keys
+    severity: critical
+    scope: namespace
+    doc: docs/02-identity-and-rbac.md
+    verify: "Node IAM roles carry only the provider node policies. Service accounts that need cloud access carry the workload identity annotation or association. No cloud keys in Secrets."
+
+  # Workload security
+  - id: K8S-POD-01
+    title: Enforce Pod Security Admission restricted on application namespaces and baseline at minimum everywhere else
+    severity: critical
+    scope: namespace
+    doc: docs/03-workload-security.md
+    verify: "`kubectl get ns -L pod-security.kubernetes.io/enforce` shows restricted for app namespaces and baseline or restricted for all others. System namespaces with privileged have an exception record."
+  - id: K8S-POD-02
+    title: Block privileged containers and added capabilities beyond NET_BIND_SERVICE
+    severity: critical
+    scope: namespace
+    doc: docs/03-workload-security.md
+    verify: "`scripts/k8s-readonly-check.sh` lists no privileged containers outside allowed system namespaces. The deny-privileged admission policy is bound in Deny mode."
+  - id: K8S-POD-03
+    title: Block hostPath, hostNetwork, hostPID, and hostIPC for application workloads
+    severity: critical
+    scope: namespace
+    doc: docs/03-workload-security.md
+    verify: "`scripts/k8s-readonly-check.sh` reports no pods using host namespaces or hostPath outside allowed system namespaces."
+  - id: K8S-POD-04
+    title: Run containers as non root with allowPrivilegeEscalation false and all capabilities dropped
+    severity: high
+    scope: namespace
+    doc: docs/03-workload-security.md
+    verify: "Restricted PSA enforcement on the namespace rejects a test pod without runAsNonRoot. `kubectl get pods -n <ns> -o yaml` shows the securityContext on every container."
+  - id: K8S-POD-05
+    title: Use a read only root filesystem and mount writable emptyDir only where the app writes
+    severity: medium
+    scope: namespace
+    doc: docs/03-workload-security.md
+    verify: "Workload manifests set `readOnlyRootFilesystem: true`. Exceptions are listed in the namespace onboarding record."
+  - id: K8S-POD-06
+    title: Set the RuntimeDefault seccomp profile on every pod
+    severity: high
+    scope: namespace
+    doc: docs/03-workload-security.md
+    verify: "Restricted PSA enforces it. Or the kubelet runs with `seccompDefault: true`. A pod spec without seccomp is rejected in the namespace."
+  - id: K8S-POD-07
+    title: Set CPU and memory requests and memory limits, and give each namespace a ResourceQuota and LimitRange
+    severity: medium
+    scope: namespace
+    doc: docs/03-workload-security.md
+    verify: "`kubectl get resourcequota,limitrange -n <ns>` returns objects for every app namespace."
+  - id: K8S-POD-08
+    title: Keep application workloads out of kube-system and the default namespace
+    severity: medium
+    scope: cluster
+    doc: docs/03-workload-security.md
+    verify: "`kubectl get pods -n default` is empty. Pods in kube-system belong to the provider or platform team add ons."
+  - id: K8S-POD-09
+    title: Isolate untrusted or multi tenant workloads on dedicated node pools with taints, or a sandboxed runtime
+    severity: medium
+    scope: cluster
+    doc: docs/03-workload-security.md
+    verify: "Tenant namespaces use a nodeSelector or toleration for a tainted pool, or a RuntimeClass such as gVisor or Kata. `kubectl get runtimeclass` lists it."
+
+  # Network
+  - id: K8S-NET-01
+    title: Run a CNI that enforces NetworkPolicy and confirm enforcement with a test
+    severity: high
+    scope: cluster
+    doc: docs/04-network.md
+    verify: "Apply the default deny example in a test namespace. A curl between two pods in it times out."
+  - id: K8S-NET-02
+    title: Apply a default deny ingress and egress NetworkPolicy in every application namespace, then allow flows explicitly
+    severity: high
+    scope: namespace
+    doc: docs/04-network.md
+    verify: "`kubectl get networkpolicy -n <ns>` includes default-deny-all with an empty podSelector and both policy types."
+  - id: K8S-NET-03
+    title: Block pod access to the cloud metadata endpoint except for pods that need it
+    severity: critical
+    scope: cluster
+    doc: docs/04-network.md
+    verify: "From an app pod, `curl -m 3 http://169.254.169.254/` fails. EKS nodes set IMDSv2 with hop limit 1. GKE uses the metadata server, not the raw endpoint."
+  - id: K8S-NET-04
+    title: Expose services through an ingress controller or gateway with TLS, and do not create NodePort or public LoadBalancer services by default
+    severity: high
+    scope: cluster
+    doc: docs/04-network.md
+    verify: "`kubectl get svc -A` shows no NodePort services and no LoadBalancer services without the internal annotation, except the ingress controller."
+  - id: K8S-NET-05
+    title: Restrict egress from application namespaces to named destinations
+    severity: medium
+    scope: namespace
+    doc: docs/04-network.md
+    verify: "NetworkPolicy egress rules list DNS, in cluster dependencies, and specific CIDRs or FQDN policies. No egress rule allows 0.0.0.0/0 on all ports."
+  - id: K8S-NET-06
+    title: Encrypt service to service traffic that carries credentials or personal data
+    severity: medium
+    scope: cluster
+    doc: docs/04-network.md
+    verify: "The mesh reports strict mTLS for those namespaces (for example a PeerAuthentication in STRICT mode), or the apps terminate TLS themselves."
+
+  # Supply chain and admission
+  - id: K8S-SUP-01
+    title: Pull images only from approved registries and enforce it at admission
+    severity: high
+    scope: cluster
+    doc: docs/05-supply-chain-and-admission.md
+    verify: "The allowed-registries admission policy is bound in Deny mode. A pod using docker.io/library/busybox in an app namespace is rejected."
+  - id: K8S-SUP-02
+    title: Deploy images by digest or immutable tag, and reject latest
+    severity: high
+    scope: namespace
+    doc: docs/05-supply-chain-and-admission.md
+    verify: "The deny-latest-tag admission policy is bound. Running pods show image references with a digest or a versioned tag."
+  - id: K8S-SUP-03
+    title: Scan images in CI and in the registry, and block critical vulnerabilities with a known fix
+    severity: high
+    scope: cluster
+    doc: docs/05-supply-chain-and-admission.md
+    verify: "Pipeline logs show the scan step and the fail threshold. Registry scanning is on (ECR enhanced scanning, Defender for Containers, Artifact Analysis, or Harbor with Trivy)."
+  - id: K8S-SUP-04
+    title: Sign images in CI and verify signatures at admission for production namespaces
+    severity: medium
+    scope: cluster
+    doc: docs/05-supply-chain-and-admission.md
+    verify: "An unsigned image from the approved registry is rejected in a production namespace. The policy controller (Kyverno, Sigstore policy controller, Ratify) logs the verification."
+  - id: K8S-SUP-05
+    title: Protect admission webhooks and policies from changes by anyone except the platform team
+    severity: high
+    scope: cluster
+    doc: docs/05-supply-chain-and-admission.md
+    verify: "`kubectl auth can-i update validatingwebhookconfigurations --as=<team-user>` returns no for every team group. Audit alerts fire on changes."
+  - id: K8S-SUP-06
+    title: Deploy to production through GitOps or a pipeline identity, and remove direct human write access to production namespaces
+    severity: high
+    scope: cluster
+    doc: docs/05-supply-chain-and-admission.md
+    verify: "Production namespace write bindings list only the GitOps controller or pipeline service account. Humans have view plus break glass."
+  - id: K8S-SUP-07
+    title: Pin Helm charts and operators to versions you have reviewed, from sources you trust
+    severity: medium
+    scope: cluster
+    doc: docs/05-supply-chain-and-admission.md
+    verify: "GitOps repo lists chart versions explicitly. No HelmRelease or Application uses a floating version range."
+
+  # Secrets and data
+  - id: K8S-SEC-01
+    title: Keep secrets out of manifests, Helm values, ConfigMaps, and environment variables in Git
+    severity: critical
+    scope: namespace
+    doc: docs/06-secrets.md
+    verify: "Secret scanning runs on the GitOps and app repos. `kubectl get configmaps -A -o yaml` reviewed with a scanner shows no credentials."
+  - id: K8S-SEC-02
+    title: Source secrets from an external manager (External Secrets Operator, Secrets Store CSI driver, or sealed secrets) with rotation
+    severity: high
+    scope: cluster
+    doc: docs/06-secrets.md
+    verify: "Application Secrets are owned by an ExternalSecret, SecretProviderClass, or SealedSecret. Rotation dates appear in the secret manager."
+  - id: K8S-SEC-03
+    title: Mount secrets as files rather than environment variables where the app supports it
+    severity: medium
+    scope: namespace
+    doc: docs/06-secrets.md
+    verify: "Pod specs use secret volumes or CSI mounts. `env[].valueFrom.secretKeyRef` is limited to documented exceptions."
+  - id: K8S-SEC-04
+    title: Scope Secret read access to the namespace and the workload that needs it
+    severity: high
+    scope: namespace
+    doc: docs/06-secrets.md
+    verify: "No team group can list secrets across namespaces. `kubectl auth can-i list secrets -A --as=<team-user>` returns no."
+  - id: K8S-SEC-05
+    title: Encrypt persistent volumes and back up cluster state and volumes to a separate account or project
+    severity: medium
+    scope: cluster
+    doc: docs/06-secrets.md
+    verify: "StorageClasses set encryption (for example `encrypted: \"true\"` on EBS CSI). Velero or provider backups land in a separate account with a restore test in the last 6 months."
+
+  # Nodes and runtime
+  - id: K8S-NODE-01
+    title: Use a minimal, provider maintained node OS and replace nodes on a schedule instead of patching in place
+    severity: high
+    scope: cluster
+    doc: docs/07-nodes-and-runtime.md
+    verify: "Node pools run Bottlerocket, Azure Linux, Container Optimized OS, Talos, or the provider's current image. Oldest node age is under 30 days: `kubectl get nodes` AGE column."
+  - id: K8S-NODE-02
+    title: Disable SSH to nodes, or limit it to a break glass path that is logged
+    severity: high
+    scope: cluster
+    doc: docs/07-nodes-and-runtime.md
+    verify: "Node security groups or firewall rules allow no inbound 22. Access goes through SSM Session Manager or provider node debug with audit."
+  - id: K8S-NODE-03
+    title: Configure the kubelet with anonymous auth off, webhook authorization, and the read only port disabled
+    severity: critical
+    scope: cluster
+    doc: docs/07-nodes-and-runtime.md
+    verify: "`kubectl get --raw /api/v1/nodes/<node>/proxy/configz` shows authentication.anonymous.enabled false, authorization.mode Webhook, readOnlyPort 0."
+  - id: K8S-NODE-04
+    title: Rotate kubelet client and serving certificates automatically
+    severity: medium
+    scope: cluster
+    doc: docs/07-nodes-and-runtime.md
+    verify: "kubelet configz shows rotateCertificates true and serverTLSBootstrap true, or the provider manages node certificates."
+  - id: K8S-NODE-05
+    title: Run runtime threat detection on nodes (GuardDuty EKS Runtime, Defender for Containers, GKE Threat Detection, Falco, or Tetragon)
+    severity: high
+    scope: cluster
+    doc: docs/07-nodes-and-runtime.md
+    verify: "The agent DaemonSet is running on every node: desired equals ready in `kubectl get ds -A`. A test event (for example a shell in a test pod) produces a finding."
+  - id: K8S-NODE-06
+    title: Block pods from scheduling on control plane nodes and protect system node pools with taints
+    severity: medium
+    scope: cluster
+    doc: docs/07-nodes-and-runtime.md
+    verify: "`kubectl describe nodes` shows the control plane or system taint. Only platform DaemonSets tolerate it."
+
+  # Audit, detection, and response
+  - id: K8S-LOG-01
+    title: Turn on API server audit logging and ship it off the cluster to the SIEM
+    severity: critical
+    scope: cluster
+    doc: docs/08-audit-and-detection.md
+    verify: "EKS control plane logging includes audit and authenticator. AKS diagnostic settings include kube-audit-admin. GKE Admin Activity and Data Access logs are enabled. Events appear in the SIEM within 15 minutes."
+  - id: K8S-LOG-02
+    title: Use an audit policy that records metadata for Secrets and full requests for RBAC, exec, and admission changes
+    severity: high
+    scope: cluster
+    doc: docs/08-audit-and-detection.md
+    verify: "Self managed: the policy in policies/audit/audit-policy.yaml or equivalent is loaded. Managed: a SIEM search finds pods/exec and clusterrolebindings events with requestObject."
+  - id: K8S-LOG-03
+    title: Alert on new cluster-admin bindings, exec into production pods, privileged pod creation, and anonymous requests
+    severity: high
+    scope: cluster
+    doc: docs/08-audit-and-detection.md
+    verify: "Each alert in guide 08 exists in the SIEM with an owner. A test exec in a staging namespace raises the expected alert."
+  - id: K8S-LOG-04
+    title: Collect container stdout and stderr centrally with at least 90 days of retention
+    severity: medium
+    scope: cluster
+    doc: docs/08-audit-and-detection.md
+    verify: "A logging DaemonSet (Fluent Bit, the provider agent, or OpenTelemetry Collector) runs on every node. The SIEM retention setting is 90 days or more."
+  - id: K8S-LOG-05
+    title: Keep an incident runbook for a compromised pod, a leaked kubeconfig, and a malicious image
+    severity: medium
+    scope: cluster
+    doc: docs/08-audit-and-detection.md
+    verify: "The runbook from templates/compromised-workload-runbook.md is filled in, linked from the on call wiki, and exercised in the last 12 months."
+  - id: K8S-LOG-06
+    title: Run the read only check and a CIS benchmark scan every quarter and track findings to closure
+    severity: medium
+    scope: cluster
+    doc: docs/08-audit-and-detection.md
+    verify: "Quarterly verification template is filled in with check script output, kube-bench or provider benchmark results, and ticket links."

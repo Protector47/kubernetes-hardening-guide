@@ -1,0 +1,8 @@
+# Test namespace: opted into the admission policies, no Pod Security labels,
+# so the tests prove the policies and not PSA.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: p47-test
+  labels:
+    security.protector47.com/tier: app

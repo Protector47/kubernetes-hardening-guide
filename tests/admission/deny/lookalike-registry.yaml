@@ -1,0 +1,10 @@
+# expect: K8S-SUP-01
+apiVersion: v1
+kind: Pod
+metadata:
+  name: lookalike-pod
+  namespace: p47-test
+spec:
+  containers:
+    - name: app
+      image: registry.example.com.evil.test/example/web:1.4.2

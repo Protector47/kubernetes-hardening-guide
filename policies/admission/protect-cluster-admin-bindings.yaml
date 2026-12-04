@@ -1,0 +1,30 @@
+# K8S-IAM-02. Blocks new bindings to cluster-admin unless the subject is the break glass group.
+# Replace example:k8s-break-glass with your group name as it appears in tokens.
+# The provider bootstrap identity binds outside this check (EKS access entries, AKS local accounts off).
+# Requires Kubernetes 1.30+ (ValidatingAdmissionPolicy v1).
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: p47-protect-cluster-admin-bindings
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["rbac.authorization.k8s.io"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["clusterrolebindings", "rolebindings"]
+  validations:
+    - expression: >-
+        object.roleRef.name != 'cluster-admin' ||
+        (has(object.subjects) && object.subjects.all(s, s.kind == 'Group' && s.name == 'example:k8s-break-glass'))
+      message: "cluster-admin may only be bound to the break glass group (K8S-IAM-02)."
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: p47-protect-cluster-admin-bindings
+spec:
+  policyName: p47-protect-cluster-admin-bindings
+  validationActions: ["Deny", "Audit"]
