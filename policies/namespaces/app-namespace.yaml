@@ -1,5 +1,7 @@
 # K8S-POD-01, K8S-POD-07, K8S-IAM-07. Baseline for a new application namespace.
 # The tier label opts the namespace into the admission policies in policies/admission/.
+# If the first apply says the default ServiceAccount already exists, apply again.
+# A controller creates it as soon as the namespace exists.
 apiVersion: v1
 kind: Namespace
 metadata:

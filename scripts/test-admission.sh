@@ -16,7 +16,9 @@ case "$ctx" in
 esac
 
 kubectl apply -f policies/admission/
-kubectl apply -f policies/namespaces/app-namespace.yaml
+# The default ServiceAccount is created by a controller as soon as the namespace
+# exists, so the first apply can race it. A second apply patches it.
+kubectl apply -f policies/namespaces/app-namespace.yaml || { sleep 2; kubectl apply -f policies/namespaces/app-namespace.yaml; }
 kubectl apply -f tests/admission/namespace.yaml
 kubectl apply --dry-run=server -f policies/network/
 
